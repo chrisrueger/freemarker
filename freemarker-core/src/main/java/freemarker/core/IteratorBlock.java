@@ -233,6 +233,12 @@ final class IteratorBlock extends TemplateElement {
         private String loopVar2Name;
 
         private final TemplateModel listedValue;
+
+        /**
+         * Non-{@code null} exactly if there's an active {@link TemplateProcessingGuard}, and we are in an actual loop
+         * (not just in a {@code #list} that has a nested {@code #items}).
+         */
+        private TemplateProcessingStateImpl guardedProcessingState;
         
         public IterationContext(TemplateModel listedValue, String loopVar1Name, String loopVar2Name) {
             this.listedValue = listedValue;
@@ -267,9 +273,34 @@ final class IteratorBlock extends TemplateElement {
          */
         private boolean executeNestedContent(Environment env, TemplateElement[] childBuffer)
                 throws TemplateException, IOException  {
-            return !hashListing
-                    ? executedNestedContentForCollOrSeqListing(env, childBuffer)
-                    : executedNestedContentForHashListing(env, childBuffer);
+            final TemplateProcessingStateImpl guardedProcessingState
+                    = loopVar1Name != null ? env.getGuardedProcessingState() : null;
+            if (guardedProcessingState == null) {
+                return !hashListing
+                        ? executedNestedContentForCollOrSeqListing(env, childBuffer)
+                        : executedNestedContentForHashListing(env, childBuffer);
+            }
+
+            guardedProcessingState.enterLoop(loopVar1Name);
+            this.guardedProcessingState = guardedProcessingState;
+            try {
+                return !hashListing
+                        ? executedNestedContentForCollOrSeqListing(env, childBuffer)
+                        : executedNestedContentForHashListing(env, childBuffer);
+            } finally {
+                this.guardedProcessingState = null;
+                guardedProcessingState.exitLoop();
+            }
+        }
+
+        /**
+         * Invokes the {@link TemplateProcessingGuard} (if there's any) before the current iteration.
+         */
+        private void beforeIteration() throws TemplateException {
+            final TemplateProcessingStateImpl guardedProcessingState = this.guardedProcessingState;
+            if (guardedProcessingState != null) {
+                guardedProcessingState.onLoopIteration(IteratorBlock.this, index);
+            }
         }
 
         private boolean executedNestedContentForCollOrSeqListing(Environment env, TemplateElement[] childBuffer)
@@ -286,6 +317,7 @@ final class IteratorBlock extends TemplateElement {
                         listLoop: do {
                             loopVar1Value = iterModel.next();
                             hasNext = iterModel.hasNext();
+                            beforeIteration();
                             try {
                                 visibleLoopVar1Name = loopVar1Name; // Makes all loop variables visible in FTL
                                 env.visit(childBuffer);
@@ -316,6 +348,7 @@ final class IteratorBlock extends TemplateElement {
                             listLoop: for (index = 0; index < size; index++) {
                                 loopVar1Value = seqModel.get(index);
                                 hasNext = (size > index + 1);
+                                beforeIteration();
                                 try {
                                     visibleLoopVar1Name = loopVar1Name; // Makes all loop variables visible in FTL
                                     env.visit(childBuffer);
@@ -378,6 +411,7 @@ final class IteratorBlock extends TemplateElement {
                                 loopVar1Value = kvp.getKey();
                                 loopVar2Value = kvp.getValue();
                                 hasNext = kvpIter.hasNext();
+                                beforeIteration();
                                 try {
                                     visibleLoopVar1Name = loopVar1Name; // Makes all loop variables visible in FTL
                                     env.visit(childBuffer);
@@ -411,6 +445,7 @@ final class IteratorBlock extends TemplateElement {
                                 }
                                 loopVar2Value = listedHash.get(((TemplateScalarModel) loopVar1Value).getAsString());
                                 hasNext = keysIter.hasNext();
+                                beforeIteration();
                                 try {
                                     visibleLoopVar1Name = loopVar1Name; // Makes all loop variables visible in FTL
                                     env.visit(childBuffer);

@@ -259,6 +259,13 @@ public class Configurable {
     /** Alias to the {@code ..._SNAKE_CASE} variation due to backward compatibility constraints. */
     public static final String TRUNCATE_BUILTIN_ALGORITHM_KEY = TRUNCATE_BUILTIN_ALGORITHM_KEY_SNAKE_CASE;
 
+    /** Legacy, snake case ({@code like_this}) variation of the setting name. @since 2.3.36 */
+    public static final String TEMPLATE_PROCESSING_GUARD_KEY_SNAKE_CASE = "template_processing_guard";
+    /** Modern, camel case ({@code likeThis}) variation of the setting name. @since 2.3.36 */
+    public static final String TEMPLATE_PROCESSING_GUARD_KEY_CAMEL_CASE = "templateProcessingGuard";
+    /** Alias to the {@code ..._SNAKE_CASE} variation due to backward compatibility constraints. @since 2.3.36 */
+    public static final String TEMPLATE_PROCESSING_GUARD_KEY = TEMPLATE_PROCESSING_GUARD_KEY_SNAKE_CASE;
+
     /** Legacy, snake case ({@code like_this}) variation of the setting name. @since 2.3.23 */
     public static final String LOG_TEMPLATE_EXCEPTIONS_KEY_SNAKE_CASE = "log_template_exceptions";
     /** Modern, camel case ({@code likeThis}) variation of the setting name. @since 2.3.23 */
@@ -332,6 +339,7 @@ public class Configurable {
         SQL_DATE_AND_TIME_TIME_ZONE_KEY_SNAKE_CASE,
         STRICT_BEAN_MODELS_KEY,
         TEMPLATE_EXCEPTION_HANDLER_KEY_SNAKE_CASE,
+        TEMPLATE_PROCESSING_GUARD_KEY_SNAKE_CASE,
         TIME_FORMAT_KEY_SNAKE_CASE,
         TIME_ZONE_KEY_SNAKE_CASE,
         TRUNCATE_BUILTIN_ALGORITHM_KEY_SNAKE_CASE,
@@ -366,6 +374,7 @@ public class Configurable {
         SQL_DATE_AND_TIME_TIME_ZONE_KEY_CAMEL_CASE,
         STRICT_BEAN_MODELS_KEY_CAMEL_CASE,
         TEMPLATE_EXCEPTION_HANDLER_KEY_CAMEL_CASE,
+        TEMPLATE_PROCESSING_GUARD_KEY_CAMEL_CASE,
         TIME_FORMAT_KEY_CAMEL_CASE,
         TIME_ZONE_KEY_CAMEL_CASE,
         TRUNCATE_BUILTIN_ALGORITHM_KEY_CAMEL_CASE,
@@ -396,6 +405,8 @@ public class Configurable {
     private boolean outputEncodingSet;
     private String urlEscapingCharset;
     private boolean urlEscapingCharsetSet;
+    private TemplateProcessingGuard templateProcessingGuard;
+    private boolean templateProcessingGuardSet;
     private Boolean autoFlush;
     private Boolean showErrorTips;
     private TemplateClassResolver newBuiltinClassResolver;
@@ -1589,6 +1600,54 @@ public class Configurable {
     }
 
     /**
+     * Sets the {@link TemplateProcessingGuard} that's invoked at certain points during template processing, to stop
+     * templates that run for too long, or otherwise use too many resources. This is mostly useful if templates are
+     * written by untrusted users. See {@link TemplateProcessingGuard} for more. For the typical use cases you can use
+     * {@link LimitingTemplateProcessingGuard}.
+     *
+     * <p>Defaults to {@code null}, which means that there's no guard (and so there's no overhead).
+     *
+     * <p>As with all other settings, the value is inherited from the {@link #getParent() parent}, if it wasn't set
+     * directly in this object. The value that's in effect when {@link Environment#process()} starts is used for the
+     * whole processing. This setting can't be changed from templates (with the {@code #setting} directive).
+     *
+     * <p>In case you need to set this with {@link Properties}, or a similar configuration approach that doesn't let you
+     * create the value in Java, see examples at {@link #setSetting(String, String)}.
+     *
+     * @param templateProcessingGuard
+     *            The guard to use, or {@code null} if there should be no guard. Note that {@code null} doesn't mean
+     *            that the value is inherited from the parent; it really means that no guard will be used.
+     *
+     * @since 2.3.36
+     */
+    public void setTemplateProcessingGuard(TemplateProcessingGuard templateProcessingGuard) {
+        this.templateProcessingGuard = templateProcessingGuard;
+        this.templateProcessingGuardSet = true;
+    }
+
+    /**
+     * Getter pair of {@link #setTemplateProcessingGuard(TemplateProcessingGuard)}.
+     *
+     * @return {@code null} if no guard is set (that's the default)
+     *
+     * @since 2.3.36
+     */
+    public TemplateProcessingGuard getTemplateProcessingGuard() {
+        return templateProcessingGuardSet
+                ? templateProcessingGuard
+                : (parent != null ? parent.getTemplateProcessingGuard() : null);
+    }
+
+    /**
+     * Tells if this setting is set directly in this object or its value is coming from the {@link #getParent() parent}.
+     *
+     * @since 2.3.36
+     */
+    public boolean isTemplateProcessingGuardSet() {
+        return templateProcessingGuardSet;
+    }
+
+    /**
      * Sets the {@link TemplateClassResolver} that is used when the
      * <code>new</code> built-in is called in a template. That is, when
      * a template contains the <code>"com.example.SomeClassName"?new</code>
@@ -2418,6 +2477,15 @@ public class Configurable {
      *       DefaultTruncateBuiltinAlgorithm.STANDARD_ASCII_TERMINATOR, null, null,<br>
      *       DefaultTruncateBuiltinAlgorithm.STANDARD_M_TERMINATOR, null, null,<br>
      *       true, 1.0)</code>
+     *
+     *   <li><p>{@code "template_processing_guard"}:
+     *       See {@link #setTemplateProcessingGuard(TemplateProcessingGuard)}.
+     *       Since 2.3.36.
+     *       <br>String value: An
+     *       <a href="#fm_obe">object builder expression</a>, or {@code "null"}.
+     *       <br>Example object builder expression:
+     *       <br><code>LimitingTemplateProcessingGuard(maxTotalLoopIterations=1000000,<br>
+     *       maxLoopNestingLevel=5, maxProcessingTimeMillis=5000)</code>
      * </ul>
      * 
      * <p>{@link Configuration} (a subclass of {@link Configurable}) also understands these:</p>
@@ -2820,6 +2888,11 @@ public class Configurable {
             } else if (API_BUILTIN_ENABLED_KEY_SNAKE_CASE.equals(name)
                     || API_BUILTIN_ENABLED_KEY_CAMEL_CASE.equals(name)) {
                 setAPIBuiltinEnabled(StringUtil.getYesNo(value));
+            } else if (TEMPLATE_PROCESSING_GUARD_KEY_SNAKE_CASE.equals(name)
+                    || TEMPLATE_PROCESSING_GUARD_KEY_CAMEL_CASE.equals(name)) {
+                setTemplateProcessingGuard((TemplateProcessingGuard) _ObjectBuilderSettingEvaluator.eval(
+                        value, TemplateProcessingGuard.class, true,
+                        _SettingEvaluationEnvironment.getCurrent()));
             } else if (TRUNCATE_BUILTIN_ALGORITHM_KEY_SNAKE_CASE.equals(name)
                     || TRUNCATE_BUILTIN_ALGORITHM_KEY_CAMEL_CASE.equals(name)) {
                 if ("ascii".equalsIgnoreCase(value)) {

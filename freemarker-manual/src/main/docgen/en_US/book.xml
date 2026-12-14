@@ -30863,10 +30863,22 @@ TemplateModel x = env.getVariable("x");  // get variable x</programlisting>
               <listitem>
                 <para>Denial-of-Service (DoS) attacks: It's trivial to create
                 templates that run practically forever (with a loop), or
-                exhaust memory (by concatenating to a string in a loop).
-                FreeMarker can't enforce CPU or memory usage limits, so this
-                is something that has no solution on the
-                FreeMarker-level.</para>
+                exhaust memory (by concatenating to a string in a loop). Since
+                FreeMarker 2.3.36, you can use the
+                <literal>template_processing_guard</literal> setting
+                (<literal>Configurable.setTemplateProcessingGuard</literal>)
+                to abort template processing when it exceeds some limits,
+                like a maximum number of loop iterations, loop nesting level,
+                macro/function call depth, or processing time; see
+                <literal>LimitingTemplateProcessingGuard</literal> in the Java
+                API documentation, or implement the
+                <literal>TemplateProcessingGuard</literal> interface for full
+                control. To limit the size of the output, use a
+                <literal>Writer</literal> that stops the processing after a
+                certain number of characters. But FreeMarker can't enforce
+                memory usage limits, so for that, and as a last line of
+                defense, consider isolating template processing on the
+                operating system or container level.</para>
               </listitem>
             </itemizedlist>
           </answer>
@@ -31033,6 +31045,38 @@ TemplateModel x = env.getVariable("x");  // get variable x</programlisting>
               and fell back to another logger (typically JUL), or disabled
               logging if the library was selected via
               <literal>org.freemarker.loggerLibrary</literal>.</para>
+            </listitem>
+
+            <listitem>
+              <para>Added the <literal>template_processing_guard</literal>
+              setting
+              (<literal>Configurable.setTemplateProcessingGuard(TemplateProcessingGuard)</literal>),
+              to guard against templates that run for too long, or otherwise
+              use too much resources (like endless loops, deeply nested
+              loops, runaway recursion, or built-ins applied on huge
+              sequences). This is mostly useful when templates are written by
+              untrusted users. The <literal>TemplateProcessingGuard</literal>
+              is invoked at checkpoints (start of processing, loop
+              iterations, macro and function calls, template inclusions and
+              imports, and periodically inside built-ins like
+              <literal>?sort</literal>, <literal>?join</literal>,
+              <literal>?filter</literal>, that iterate internally), and gets a
+              <literal>TemplateProcessingState</literal> that tells where the
+              processing is, how many loop iterations were done, the loop
+              nesting level, the call depth, the elapsed time, etc. To abort
+              the processing, the guard throws
+              <literal>TemplateProcessingAbortedException</literal>, which is
+              not passed to the <literal>TemplateExceptionHandler</literal>,
+              can't be caught with <literal>#attempt</literal>, and can't be
+              suppressed by custom directives either. For the typical use
+              cases, there's a ready to use implementation,
+              <literal>LimitingTemplateProcessingGuard</literal>, which can
+              limit the total number of loop iterations, the loop nesting
+              level, the number of elements processed by built-ins, the
+              macro/function call depth, the number of macro/function calls,
+              the template inclusion depth, the processing time, and can stop
+              processing when the thread was interrupted. The default is no
+              guard, in which case there's no change in behavior.</para>
             </listitem>
           </itemizedlist>
         </section>

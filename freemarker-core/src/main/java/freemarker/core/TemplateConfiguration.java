@@ -260,6 +260,9 @@ public final class TemplateConfiguration extends Configurable implements ParserC
         if (tc.isURLEscapingCharsetSet()) {
             setURLEscapingCharset(tc.getURLEscapingCharset());
         }
+        if (tc.isTemplateProcessingGuardSet()) {
+            setTemplateProcessingGuard(tc.getTemplateProcessingGuard());
+        }
         if (tc.isWhitespaceStrippingSet()) {
             setWhitespaceStripping(tc.getWhitespaceStripping());
         }
@@ -386,6 +389,9 @@ public final class TemplateConfiguration extends Configurable implements ParserC
         }
         if (isURLEscapingCharsetSet() && !template.isURLEscapingCharsetSet()) {
             template.setURLEscapingCharset(getURLEscapingCharset());
+        }
+        if (isTemplateProcessingGuardSet() && !template.isTemplateProcessingGuardSet()) {
+            template.setTemplateProcessingGuard(getTemplateProcessingGuard());
         }
         if (isLazyImportsSet() && !template.isLazyImportsSet()) {
             template.setLazyImports(getLazyImports());
@@ -703,7 +709,8 @@ public final class TemplateConfiguration extends Configurable implements ParserC
                 || isAttemptExceptionReporterSet()
                 || isTimeFormatSet()
                 || isTimeZoneSet()
-                || isURLEscapingCharsetSet();
+                || isURLEscapingCharsetSet()
+                || isTemplateProcessingGuardSet();
     }
     
     private Map mergeMaps(Map m1, Map m2, boolean overwriteUpdatesOrder) {

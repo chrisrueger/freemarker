@@ -217,9 +217,14 @@ class BuiltInsForSequences {
                 
                 TemplateModelIterator it = coll.iterator();
                 
+                final TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
+
                 int idx = 0;
                 boolean hadItem = false;
                 while (it.hasNext()) {
+                    if (guardedProcessingState != null) {
+                        guardedProcessingState.onBuiltInIteration(joinBI.this);
+                    }
                     TemplateModel item = it.next();
                     if (item != null) {
                         if (hadItem) {
@@ -327,8 +332,12 @@ class BuiltInsForSequences {
                 checkMethodArgCount(args, 1);
                 TemplateModel arg = (TemplateModel) args.get(0);
                 TemplateModelIterator it = m_coll.iterator();
+                final TemplateProcessingStateImpl guardedProcessingState = m_env.getGuardedProcessingState();
                 int idx = 0;
                 while (it.hasNext()) {
+                    if (guardedProcessingState != null) {
+                        guardedProcessingState.onBuiltInIteration(seq_containsBI.this);
+                    }
                     if (modelsEqual(idx, it.next(), arg, m_env))
                         return TemplateBooleanModel.TRUE;
                     idx++;
@@ -353,7 +362,11 @@ class BuiltInsForSequences {
                 checkMethodArgCount(args, 1);
                 TemplateModel arg = (TemplateModel) args.get(0);
                 int size = m_seq.size();
+                final TemplateProcessingStateImpl guardedProcessingState = m_env.getGuardedProcessingState();
                 for (int i = 0; i < size; i++) {
+                    if (guardedProcessingState != null) {
+                        guardedProcessingState.onBuiltInIteration(seq_containsBI.this);
+                    }
                     if (modelsEqual(i, m_seq.get(i), arg, m_env))
                         return TemplateBooleanModel.TRUE;
                 }
@@ -458,10 +471,14 @@ class BuiltInsForSequences {
                 
                 TemplateModelIterator it = m_col.iterator();
                 
+                final TemplateProcessingStateImpl guardedProcessingState = m_env.getGuardedProcessingState();
                 int foundAtIdx = -1;  // -1 is the return value for "not found"
                 int idx = 0; 
                 searchItem: while (it.hasNext()) {
                     if (idx > allowedRangeEnd) break searchItem;
+                    if (guardedProcessingState != null) {
+                        guardedProcessingState.onBuiltInIteration(seq_index_ofBI.this);
+                    }
                     
                     TemplateModel current = it.next();
                     if (idx >= allowedRangeStart) {
@@ -518,12 +535,19 @@ class BuiltInsForSequences {
             private int findInSeq(
                     TemplateModel target, int scanStartIndex, int seqSize)
                     throws TemplateModelException {
+                final TemplateProcessingStateImpl guardedProcessingState = m_env.getGuardedProcessingState();
                 if (findFirst) {
                     for (int i = scanStartIndex; i < seqSize; i++) {
+                        if (guardedProcessingState != null) {
+                            guardedProcessingState.onBuiltInIteration(seq_index_ofBI.this);
+                        }
                         if (modelsEqual(i, m_seq.get(i), target, m_env)) return i;
                     }
                 } else {
                     for (int i = scanStartIndex; i >= 0; i--) {
+                        if (guardedProcessingState != null) {
+                            guardedProcessingState.onBuiltInIteration(seq_index_ofBI.this);
+                        }
                         if (modelsEqual(i, m_seq.get(i), target, m_env)) return i;
                     }
                 }
@@ -588,7 +612,7 @@ class BuiltInsForSequences {
                             "The argument to ?", key, "(key) must be a string (the name of the subvariable), or a "
                             + "sequence of strings (the \"path\" to the subvariable).");
                 }
-                return sort(seq, subvars); 
+                return sort(seq, subvars, sort_byBI.this);
             }
         }
         
@@ -700,10 +724,14 @@ class BuiltInsForSequences {
          * @return a new sorted sequence, or the original sequence if the
          *     sequence length was 0.
          */
-        static TemplateSequenceModel sort(TemplateSequenceModel seq, String[] keyNames)
+        static TemplateSequenceModel sort(TemplateSequenceModel seq, String[] keyNames, BuiltIn builtIn)
                 throws TemplateModelException {
             int ln = seq.size();
             if (ln == 0) return seq;
+
+            final Environment env = Environment.getCurrentEnvironment();
+            final TemplateProcessingStateImpl guardedProcessingState
+                    = env != null ? env.getGuardedProcessingState() : null;
             
             ArrayList res = new ArrayList(ln);
 
@@ -713,6 +741,9 @@ class BuiltInsForSequences {
             int keyType = KEY_TYPE_NOT_YET_DETECTED;
             Comparator keyComparator = null;
             for (int i = 0; i < ln; i++) {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.onBuiltInIteration(builtIn);
+                }
                 final TemplateModel item = seq.get(i);
                 TemplateModel key = item;
                 for (int keyNameI = 0; keyNameI < keyNamesLn; keyNameI++) {
@@ -862,7 +893,7 @@ class BuiltInsForSequences {
         @Override
         TemplateModel calculateResult(TemplateSequenceModel seq)
                 throws TemplateModelException {
-            return sort(seq, null);
+            return sort(seq, null, this);
         }
         
     }
@@ -891,7 +922,11 @@ class BuiltInsForSequences {
                                         ((TemplateCollectionModelEx) coll).size(),
                                         _ObjectWrappers.SAFE_OBJECT_WRAPPER)
                                 : new SimpleSequence(_ObjectWrappers.SAFE_OBJECT_WRAPPER);
+                final TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
                 for (TemplateModelIterator iter = coll.iterator(); iter.hasNext(); ) {
+                    if (guardedProcessingState != null) {
+                        guardedProcessingState.onBuiltInIteration(sequenceBI.this);
+                    }
                     seq.add(iter.next());
                 }
                 return seq;
@@ -985,7 +1020,11 @@ class BuiltInsForSequences {
         throws TemplateException {
             TemplateModel best = null;
             TemplateModelIterator iter = coll.iterator();
+            final TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
             while (iter.hasNext()) {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.onBuiltInIteration(MinOrMaxBI.this);
+                }
                 TemplateModel cur = iter.next();
                 if (cur != null
                         && (best == null || EvalUtil.compare(cur, null, comparatorOperator, null, best,
@@ -999,7 +1038,11 @@ class BuiltInsForSequences {
         private TemplateModel calculateResultForSequence(TemplateSequenceModel seq, Environment env)
         throws TemplateException {
             TemplateModel best = null;
+            final TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
             for (int i = 0; i < seq.size(); i++) {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.onBuiltInIteration(MinOrMaxBI.this);
+                }
                 TemplateModel cur = seq.get(i);
                 if (cur != null
                         && (best == null || EvalUtil.compare(cur, null, comparatorOperator, null, best,
@@ -1279,7 +1322,11 @@ class BuiltInsForSequences {
                     TemplateModel element = lhoIterator.next();
                     if (!elementMatches(element, elementTransformer, env)) {
                         resultList.add(element);
+                        final TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
                         while (lhoIterator.hasNext()) {
+                            if (guardedProcessingState != null) {
+                                guardedProcessingState.onBuiltInIteration(drop_whileBI.this);
+                            }
                             resultList.add(lhoIterator.next());
                         }
                         break;

@@ -181,6 +181,8 @@ public class TemplateConfigurationTest {
         SETTING_ASSIGNMENTS.put("customDateFormats",
                 ImmutableMap.of("dummy", EpochMillisTemplateDateFormatFactory.INSTANCE));
         SETTING_ASSIGNMENTS.put("truncateBuiltinAlgorithm", DefaultTruncateBuiltinAlgorithm.UNICODE_INSTANCE);
+        SETTING_ASSIGNMENTS.put("templateProcessingGuard",
+                LimitingTemplateProcessingGuard.builder().maxTotalLoopIterations(1000).build());
 
         // Parser-only settings:
         SETTING_ASSIGNMENTS.put("tagSyntax", Configuration.SQUARE_BRACKET_TAG_SYNTAX);

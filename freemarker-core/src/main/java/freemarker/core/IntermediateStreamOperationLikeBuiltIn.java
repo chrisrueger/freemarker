@@ -140,9 +140,15 @@ abstract class IntermediateStreamOperationLikeBuiltIn extends BuiltInWithParseTi
             }
         }
 
+        ElementTransformer elementTransformer = evalElementTransformerExp(env);
+        TemplateProcessingStateImpl guardedProcessingState = env.getGuardedProcessingState();
+        if (guardedProcessingState != null) {
+            elementTransformer = new GuardedElementTransformer(elementTransformer, guardedProcessingState, this);
+        }
+
         return calculateResult(
                 targetIterator, targetValue, targetIsSequence,
-                evalElementTransformerExp(env),
+                elementTransformer,
                 env);
     }
 
@@ -181,6 +187,31 @@ abstract class IntermediateStreamOperationLikeBuiltIn extends BuiltInWithParseTi
      */
     interface ElementTransformer {
         TemplateModel transformElement(TemplateModel element, Environment env) throws TemplateException;
+    }
+
+    /**
+     * {@link ElementTransformer} that invokes the {@link TemplateProcessingGuard} before each element, then delegates
+     * to another {@link ElementTransformer}. As all elements go through the {@link ElementTransformer} (even if the
+     * result is generated lazily), this way we don't have to add checks to each subclass.
+     */
+    private static class GuardedElementTransformer implements ElementTransformer {
+        private final ElementTransformer elementTransformer;
+        private final TemplateProcessingStateImpl guardedProcessingState;
+        private final BuiltIn builtIn;
+
+        GuardedElementTransformer(
+                ElementTransformer elementTransformer, TemplateProcessingStateImpl guardedProcessingState,
+                BuiltIn builtIn) {
+            this.elementTransformer = elementTransformer;
+            this.guardedProcessingState = guardedProcessingState;
+            this.builtIn = builtIn;
+        }
+
+        @Override
+        public TemplateModel transformElement(TemplateModel element, Environment env) throws TemplateException {
+            guardedProcessingState.onBuiltInIteration(builtIn);
+            return elementTransformer.transformElement(element, env);
+        }
     }
 
     /** {@link ElementTransformer} that wraps a local lambda expression. */

@@ -190,6 +190,11 @@ public final class Environment extends Configurable {
 
     private TemplateProcessingTracer templateProcessingTracer;
 
+    /** Non-{@code null} exactly if there's a {@link TemplateProcessingGuard}, during {@link #process()}. */
+    private TemplateProcessingStateImpl guardedProcessingState;
+    /** See {@link TemplateProcessingAbortedException} about why we need to keep track of this. */
+    private TemplateProcessingAbortedException processingAbortedException;
+
     /**
      * Retrieves the environment object associated with the current thread, or {@code null} if there's no template
      * processing going on in this thread. Data model implementations that need access to the environment can call this
@@ -319,14 +324,33 @@ public final class Environment extends Configurable {
         try {
             // Cached values from a previous execution are possibly outdated.
             clearCachedValues();
+            processingAbortedException = null;
+            TemplateProcessingGuard templateProcessingGuard = getTemplateProcessingGuard();
+            guardedProcessingState = templateProcessingGuard != null
+                    ? new TemplateProcessingStateImpl(this, templateProcessingGuard) : null;
             try {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.onProcessingStart();
+                }
                 doAutoImportsAndIncludes(this);
                 visit(getTemplate().getRootTreeNode());
+                // In case some Java code has suppressed the exception:
+                rethrowIfProcessingAborted();
                 // It's here as we must not flush if there was an exception.
                 if (getAutoFlush()) {
                     out.flush();
                 }
+            } catch (TemplateException | RuntimeException e) {
+                TemplateProcessingAbortedException processingAbortedException = this.processingAbortedException;
+                if (processingAbortedException != null && e != processingAbortedException) {
+                    // Some Java code has wrapped it into another exception, but we promise to throw the original one.
+                    // (We don't add e as suppressed exception, as e usually has processingAbortedException as its
+                    // cause, and so we would create a cycle.)
+                    throw processingAbortedException;
+                }
+                throw e;
             } finally {
+                guardedProcessingState = null;
                 // It's just to allow the GC to free memory...
                 clearCachedValues();
             }
@@ -567,6 +591,8 @@ public final class Environment extends Configurable {
             setFastInvalidReferenceExceptions(lastFIRE);
             this.out = prevOut;
         }
+        // #attempt must not be able to "recover" from this:
+        rethrowIfProcessingAborted();
         if (thrownException != null) {
             if (ATTEMPT_LOGGER.isDebugEnabled()) {
                 ATTEMPT_LOGGER.debug("Error in attempt block " +
@@ -882,7 +908,14 @@ public final class Environment extends Configurable {
             final Namespace prevNamespace = currentNamespace;
             currentNamespace = getMacroNamespace(macroOrFunction);
 
+            final TemplateProcessingStateImpl guardedProcessingState = this.guardedProcessingState;
+            if (guardedProcessingState != null) {
+                guardedProcessingState.enterCallable();
+            }
             try {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.onCallableEnter(callPlace != null ? callPlace : macroOrFunction);
+                }
                 macroCtx.checkParamsSetAndApplyDefaults(this);
                 visit(macroOrFunction.getChildBuffer());
             } catch (ReturnInstruction.Return re) {
@@ -890,6 +923,9 @@ public final class Environment extends Configurable {
             } catch (TemplateException te) {
                 handleTemplateException(te);
             } finally {
+                if (guardedProcessingState != null) {
+                    guardedProcessingState.exitCallable();
+                }
                 currentMacroContext = prevMacroCtx;
                 localContextStack = prevLocalContextStack;
                 currentNamespace = prevNamespace;
@@ -1197,6 +1233,36 @@ public final class Environment extends Configurable {
         return currentMacroContext;
     }
 
+    /**
+     * Returns the {@link TemplateProcessingStateImpl} if a {@link TemplateProcessingGuard} is active, otherwise
+     * {@code null}.
+     */
+    TemplateProcessingStateImpl getGuardedProcessingState() {
+        return guardedProcessingState;
+    }
+
+    /**
+     * Records that the processing was aborted, so that the exception can't be suppressed.
+     *
+     * @return The exception that has to be thrown; if the processing was already aborted earlier, that earlier
+     *         exception, otherwise the parameter.
+     */
+    TemplateProcessingAbortedException setProcessingAborted(TemplateProcessingAbortedException e) {
+        if (processingAbortedException == null) {
+            processingAbortedException = e;
+        }
+        return processingAbortedException;
+    }
+
+    /**
+     * Throws the {@link TemplateProcessingAbortedException} if the processing was already aborted.
+     */
+    void rethrowIfProcessingAborted() throws TemplateProcessingAbortedException {
+        if (processingAbortedException != null) {
+            throw processingAbortedException;
+        }
+    }
+
     private void handleTemplateException(TemplateException templateException)
             throws TemplateException {
         if (templateException instanceof TemplateModelException
@@ -1204,7 +1270,23 @@ public final class Environment extends Configurable {
                 && templateException.getCause() instanceof TemplateException) {
             templateException = (TemplateException) templateException.getCause();
         }
-        
+
+        if (templateException instanceof TemplateProcessingAbortedException) {
+            setProcessingAborted((TemplateProcessingAbortedException) templateException);
+        }
+        if (processingAbortedException != null) {
+            // Not passed to the TemplateExceptionHandler, and if some Java code has wrapped the original exception, we
+            // unwrap it.
+            TemplateProcessingAbortedException processingAbortedException = this.processingAbortedException;
+            if (lastThrowable != processingAbortedException) {
+                lastThrowable = processingAbortedException;
+                if (getLogTemplateExceptions() && LOG.isErrorEnabled()) {
+                    LOG.error("Template processing was aborted", processingAbortedException);
+                }
+            }
+            throw processingAbortedException;
+        }
+
         // Logic to prevent double-handling of the exception in
         // nested visit() calls.
         if (lastThrowable == templateException) {
@@ -3128,10 +3210,22 @@ public final class Environment extends Configurable {
             legacyParent = includedTemplate;
         }
 
-        importMacros(includedTemplate);
+        final TemplateProcessingStateImpl guardedProcessingState = this.guardedProcessingState;
+        if (guardedProcessingState != null) {
+            guardedProcessingState.enterTemplateInclusion();
+        }
         try {
+            if (guardedProcessingState != null) {
+                guardedProcessingState.onTemplateInclusion(
+                        instructionStackSize != 0 ? instructionStack[instructionStackSize - 1] : null,
+                        includedTemplate);
+            }
+            importMacros(includedTemplate);
             visit(includedTemplate.getRootTreeNode());
         } finally {
+            if (guardedProcessingState != null) {
+                guardedProcessingState.exitTemplateInclusion();
+            }
             if (parentReplacementOn) {
                 setParent(prevTemplate);
             } else {
